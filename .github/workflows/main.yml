@@ -1,0 +1,36 @@
+name: RDP via Tailscale
+
+on:
+  workflow_dispatch:
+
+jobs:
+  rdp:
+    # Troque pelo label do seu larger runner com GPU (ex.: windows-gpu-4core)
+    # Sem plano pago, use windows-latest (sem GPU, 16 GB RAM)
+    runs-on: windows-latest
+    timeout-minutes: 120
+
+    steps:
+      - name: Conectar ao Tailscale
+        uses: tailscale/github-action@v3   # confira a versão mais recente
+        with:
+          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          oauth-secret: ${{ secrets.TS_OAUTH_SECRET }}
+          tags: tag:ci
+
+      - name: Habilitar RDP
+        shell: pwsh
+        env:
+          RDP_PASSWORD: ${{ secrets.RDP_PASSWORD }}
+        run: |
+          Set-ItemProperty -Path 'HKLM:\System\CurrentControlSet\Control\Terminal Server' -Name fDenyTSConnections -Value 0
+          Set-ItemProperty -Path 'HKLM:\System\CurrentControlSet\Control\Terminal Server\WinStations\RDP-Tcp' -Name UserAuthentication -Value 1
+          Enable-NetFirewallRule -DisplayGroup "Remote Desktop"
+          Set-LocalUser -Name "runneradmin" -Password (ConvertTo-SecureString $env:RDP_PASSWORD -AsPlainText -Force)
+
+      - name: Mostrar IP e manter sessão ativa
+        shell: pwsh
+        run: |
+          $ip = (tailscale ip -4)
+          Write-Host "Conecte no Windows App em: $ip  | usuário: runneradmin"
+          Start-Sleep -Seconds 7000
